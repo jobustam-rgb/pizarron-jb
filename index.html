@@ -164,7 +164,8 @@
         <div class="separador-vertical"></div>
         <button class="btn-icon" id="btnImprimir" title="Imprimir pizarra"><i class="fas fa-print"></i></button>
         <div class="separador-vertical"></div>
-        <button class="btn-icon" id="btnGuardarCuaderno" title="Guardar cuaderno (.job)"><i class="fas fa-save"></i></button>
+        <button class="btn-icon" id="btnGuardarCuaderno" title="Guardar (sobrescribe el archivo actual)"><i class="fas fa-save"></i></button>
+        <button class="btn-icon" id="btnGuardarComoCuaderno" title="Guardar como... (nuevo archivo .job)"><i class="fas fa-file-export"></i></button>
         <button class="btn-icon" id="btnAbrirCuaderno" title="Abrir cuaderno (.job)"><i class="fas fa-folder-open"></i></button>
         <input type="file" id="inputAbrirCuaderno" accept=".job,.pizarra,.json,application/json" style="display:none;">
         <div class="separador-vertical"></div>
@@ -408,10 +409,11 @@
       modalMensaje.className = 'modal-mensaje error';
       return;
     }
-    activado = true;
-    guardarEstado();
-    aplicarEstadoActivacion();
-    modalMensaje.textContent = '✅ Datos correctos. Registrando en la nube...';
+    // Validación LOCAL correcta: todavía NO activamos nada aquí.
+    // La activación real (activado=true + guardarEstado + aplicarEstadoActivacion)
+    // solo debe ocurrir si el backend confirma el registro en Google Sheets.
+    // Ver BLOQUE 2 → procesarRegistro() → window.activarLocalmente().
+    modalMensaje.textContent = '⏳ Registrando licencia en la nube...';
     modalMensaje.className = 'modal-mensaje exito';
     procesarRegistro(usuario, clave);
   }
@@ -429,6 +431,11 @@
   });
 
   window.estaActivado = () => activado;
+  window.activarLocalmente = function () {
+    activado = true;
+    guardarEstado();
+    aplicarEstadoActivacion();
+  };
   cargarEstadoGuardado();
 })();
 
@@ -438,41 +445,45 @@
 const URL_BACKEND = 'https://script.google.com/macros/s/AKfycbxgMk5aLpaxyKXJ4zAXKcPFPDfVz1KxlEB0dc1lhyIJiNL4yrf1nyyeI5hM9wQeuQiVNw/exec';
 
 function procesarRegistro(id, clave) {
-  mostrarMensaje('⏳ Conectando con el servidor...');
+  mostrarMensaje('⏳ Registrando licencia en la nube...');
   const payload = { action: 'activar', id: id, email: '', fechaCompra: '' };
-  console.log('📤 Enviando payload:', payload);
+  console.log('📤 Enviado:', payload);
   fetch(URL_BACKEND, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   })
   .then(res => {
-    console.log('📥 Status HTTP:', res.status);
-    if (!res.ok) throw new Error(`HTTP ${res.status} - ${res.statusText}`);
+    console.log('📥 Status:', res.status);
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
     return res.json();
   })
   .then(data => {
-    console.log('📦 Datos recibidos:', data);
+    console.log('📦 Respuesta:', data);
     if (data.error) {
-      mostrarMensaje('❌ Error servidor: ' + data.error);
+      mostrarMensaje('❌ ' + data.error);
       return;
     }
-    if (data.exito) {
-      localStorage.setItem('pizarron_activado', 'true');
-      localStorage.setItem('pizarron_id', id);
+    if (data.exito === true) {
+      if (typeof window.activarLocalmente === 'function') window.activarLocalmente();
       mostrarMensaje('✅ ' + data.mensaje);
-      mostrarFuncionesPremium();
+      setTimeout(() => {
+        const modal = document.getElementById('modalActivacionFondo');
+        if (modal) modal.classList.remove('visible');
+      }, 1500);
     } else {
       if (data.mensaje && data.mensaje.toLowerCase().includes('fecha de compra')) {
         mostrarFormularioRegistro(id);
       } else {
-        mostrarMensaje('❌ ' + (data.mensaje || 'Error desconocido.'));
+        mostrarMensaje('❌ ' + (data.mensaje || 'Error desconocido del servidor.'));
       }
     }
   })
   .catch(error => {
-    console.error('❌ Error en fetch:', error);
+    console.error('❌ Error de fetch:', error);
+    console.error('   name:', error.name);
+    console.error('   message:', error.message);
     mostrarMensaje('❌ Error de conexión: ' + error.message);
   });
 }
@@ -481,30 +492,39 @@ function mostrarFormularioRegistro(id) {
   const email = prompt('Ingrese su correo electrónico (opcional):', '');
   const fechaCompra = prompt('Ingrese la fecha de compra (ej. 2026-08-16):', '');
   if (!fechaCompra || fechaCompra.trim() === '') {
-    mostrarMensaje('La fecha de compra es obligatoria.');
+    mostrarMensaje('❌ La fecha de compra es obligatoria.');
     return;
   }
+  mostrarMensaje('⏳ Registrando licencia en la nube...');
   const payload = { action: 'activar', id: id, email: email || '', fechaCompra: fechaCompra };
+  console.log('📤 Enviado:', payload);
   fetch(URL_BACKEND, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   })
-  .then(res => res.json())
+  .then(res => {
+    console.log('📥 Status:', res.status);
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
+    return res.json();
+  })
   .then(data => {
+    console.log('📦 Respuesta:', data);
     if (data.exito) {
-      localStorage.setItem('pizarron_activado', 'true');
-      localStorage.setItem('pizarron_id', id);
+      if (typeof window.activarLocalmente === 'function') window.activarLocalmente();
       mostrarMensaje('✅ ' + data.mensaje);
-      mostrarFuncionesPremium();
+      setTimeout(() => {
+        const modal = document.getElementById('modalActivacionFondo');
+        if (modal) modal.classList.remove('visible');
+      }, 1500);
     } else {
       mostrarMensaje('❌ ' + (data.mensaje || 'Error al registrar.'));
     }
   })
   .catch(error => {
-    console.error(error);
-    mostrarMensaje('❌ Error de conexión. Intente nuevamente.');
+    console.error('❌ Error de fetch:', error);
+    mostrarMensaje('❌ Error de conexión: ' + error.message);
   });
 }
 
@@ -1694,6 +1714,7 @@ class SelectionManagerCP {
   const canvasMarcador = document.getElementById('canvasMarcador');
   const ctxMarcador = canvasMarcador.getContext('2d');
   const btnGuardarCuaderno = document.getElementById('btnGuardarCuaderno');
+  const btnGuardarComoCuaderno = document.getElementById('btnGuardarComoCuaderno');
   const btnAbrirCuaderno = document.getElementById('btnAbrirCuaderno');
   const inputAbrirCuaderno = document.getElementById('inputAbrirCuaderno');
   const btnImportarPDF = document.getElementById('btnImportarPDF');
@@ -2297,9 +2318,21 @@ class SelectionManagerCP {
     barraPestanas.appendChild(btnNueva);
   }
 
-  function ProcesoGuardarCuaderno() {
+  // ------------------------------------------------------------------
+  // Guardar / Guardar como / Abrir cuaderno (.job)
+  // ------------------------------------------------------------------
+  // handleArchivoActual guarda la referencia (File System Access API) del
+  // archivo local actualmente abierto. Si existe, "Guardar" escribe
+  // directamente sobre ese archivo (sobrescribe, sin diálogo). Si es null
+  // (primer guardado, apertura con el selector clásico sin soporte de la
+  // API, o cuaderno cargado desde el Portafolio en la nube), "Guardar" se
+  // comporta como "Guardar como" hasta que exista un archivo local que
+  // sobrescribir.
+  let handleArchivoActual = null;
+
+  function ConstruirDatosCuaderno() {
     ProcesoGuardarPaginaActual();
-    const cuaderno = {
+    return {
       tipo: 'cuaderno-pizarra-jb',
       version: 1,
       autor: 'Mat. Edgar Johni Bustamante Romero, Ph.D.',
@@ -2307,78 +2340,191 @@ class SelectionManagerCP {
       paginaActivaIndex,
       paginas: paginas.map(p => ({ nombre: p.nombre, fondo: p.fondo, dibujo: p.dibujo, fondoImagen: p.fondoImagen || null }))
     };
-    const blob = new Blob([JSON.stringify(cuaderno)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+  }
+
+  function NombreSugeridoCuaderno() {
     const marca = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    return `cuaderno-pizarra-${marca}.job`;
+  }
+
+  function DescargarComoArchivo(contenidoStr, nombreArchivo) {
+    // Método de respaldo (navegadores sin File System Access API, p. ej.
+    // Firefox o Safari): dispara una descarga clásica del archivo.
+    const blob = new Blob([contenidoStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `cuaderno-pizarra-${marca}.job`;
+    a.download = nombreArchivo;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  function cargarDatosCuaderno(jsonString) {
-    try {
-      const datos = JSON.parse(jsonString);
-      if (!datos || !Array.isArray(datos.paginas) || datos.paginas.length === 0) {
-        alert('El archivo no parece un cuaderno válido de esta pizarra.');
-        return false;
+
+  async function EscribirEnHandle(handle, contenidoStr) {
+    const permiso = await handle.requestPermission({ mode: 'readwrite' });
+    if (permiso !== 'granted') throw new Error('Permiso de escritura denegado.');
+    const writable = await handle.createWritable();
+    await writable.write(contenidoStr);
+    await writable.close();
+  }
+
+  async function ProcesoGuardarCuaderno() {
+    const contenidoStr = JSON.stringify(ConstruirDatosCuaderno());
+
+    if (handleArchivoActual) {
+      // Ya hay un archivo local abierto/guardado antes: sobrescribimos ESE MISMO archivo.
+      try {
+        await EscribirEnHandle(handleArchivoActual, contenidoStr);
+        return;
+      } catch (err) {
+        console.error('❌ No se pudo sobrescribir el archivo actual:', err);
+        alert('No se pudo guardar sobre el archivo actual. Se abrirá "Guardar como" para elegir dónde guardarlo.');
+        // Continuamos con el flujo de "Guardar como" como respaldo.
       }
-      paginas = datos.paginas.map((p, i) => ({
-        nombre: p.nombre || ('Pág. ' + (i + 1)),
-        fondo: p.fondo || '#ffffff',
-        dibujo: p.dibujo || null,
-        fondoImagen: p.fondoImagen || null
-      }));
-      contadorPaginas = paginas.length;
-      const indiceInicial = Number.isInteger(datos.paginaActivaIndex)
-        ? Math.min(Math.max(datos.paginaActivaIndex, 0), paginas.length - 1)
-        : 0;
-      ProcesoCargarPagina(indiceInicial);
-      return true;
-    } catch (err) {
-      alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
+    }
+
+    // No hay archivo local vinculado todavía (primer guardado, apertura
+    // clásica, o cuaderno recibido desde el Portafolio): "Guardar" se
+    // comporta como "Guardar como" esta vez.
+    await ProcesoGuardarComoCuaderno();
+  }
+
+  async function ProcesoGuardarComoCuaderno() {
+    const contenidoStr = JSON.stringify(ConstruirDatosCuaderno());
+    const nombreSugerido = NombreSugeridoCuaderno();
+
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: nombreSugerido,
+          types: [{ description: 'Cuaderno Pizarrón JoB', accept: { 'application/json': ['.job'] } }]
+        });
+        await EscribirEnHandle(handle, contenidoStr);
+        handleArchivoActual = handle; // De ahora en más, "Guardar" sobrescribe este archivo.
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // el usuario canceló el diálogo
+        console.error('❌ Error al guardar con selector de archivos:', err);
+        // Continuamos con el método de respaldo (descarga clásica).
+      }
+    }
+
+    // Navegador sin File System Access API: descarga clásica (como antes).
+    DescargarComoArchivo(contenidoStr, nombreSugerido);
+  }
+
+  function CargarDatosCuadernoEnPizarra(datos) {
+    if (!datos || !Array.isArray(datos.paginas) || datos.paginas.length === 0) {
+      alert('El archivo no parece un cuaderno válido de esta pizarra.');
       return false;
     }
+    paginas = datos.paginas.map((p, i) => ({
+      nombre: p.nombre || ('Pág. ' + (i + 1)),
+      fondo: p.fondo || '#ffffff',
+      dibujo: p.dibujo || null,
+      fondoImagen: p.fondoImagen || null
+    }));
+    contadorPaginas = paginas.length;
+    const indiceInicial = Number.isInteger(datos.paginaActivaIndex)
+      ? Math.min(Math.max(datos.paginaActivaIndex, 0), paginas.length - 1)
+      : 0;
+    ProcesoCargarPagina(indiceInicial);
+    return true;
   }
 
   function ProcesoAbrirCuaderno(file) {
     if (!file) return;
     const lector = new FileReader();
-    lector.onload = (e) => cargarDatosCuaderno(e.target.result);
+    lector.onload = (e) => {
+      try {
+        const datos = JSON.parse(e.target.result);
+        CargarDatosCuadernoEnPizarra(datos);
+      } catch (err) {
+        alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
+      }
+    };
     lector.readAsText(file);
   }
-    // ======================================================================
-  // MÓDULO: Cargar Cuaderno desde URL (Integración Portafolio JoB)
-  // ======================================================================
-  function ProcesoCargarDesdeURL() {
-    const params = new URLSearchParams(window.location.search);
-    const jobUrl = params.get('jobUrl');
-    
-    if (!jobUrl) return; // Si no hay URL, no hace nada y continúa normal
-    
-    console.log('🔗 Detectado parámetro jobUrl. Intentando cargar...');
-    
-    // Usamos un proxy CORS público para evitar el bloqueo de Google Apps Script
-    const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(jobUrl);
-    
-    fetch(proxyUrl)
-      .then(res => {
-        if (!res.ok) throw new Error('Error de red o proxy CORS');
+
+  async function ProcesoAbrirCuadernoConSelector() {
+    if (typeof window.showOpenFilePicker === 'function') {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          types: [{ description: 'Cuaderno Pizarrón JoB', accept: { 'application/json': ['.job', '.json'] } }],
+          multiple: false
+        });
+        const file = await handle.getFile();
+        const texto = await file.text();
+        const datos = JSON.parse(texto);
+        if (CargarDatosCuadernoEnPizarra(datos)) {
+          handleArchivoActual = handle; // "Guardar" sobrescribirá este mismo archivo.
+        }
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // el usuario canceló el diálogo
+        console.error('❌ Error al abrir con selector de archivos:', err);
+        alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
+        return;
+      }
+    }
+    // Navegador sin File System Access API: usamos el <input type="file"> clásico.
+    inputAbrirCuaderno.click();
+  }
+
+  bindButton(btnGuardarCuaderno, () => ProcesoGuardarCuaderno());
+  bindButton(btnGuardarComoCuaderno, () => ProcesoGuardarComoCuaderno());
+  bindButton(btnAbrirCuaderno, () => ProcesoAbrirCuadernoConSelector());
+  inputAbrirCuaderno.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    ProcesoAbrirCuaderno(file);
+    handleArchivoActual = null; // abierto por el selector clásico: no hay handle que sobrescribir.
+    inputAbrirCuaderno.value = '';
+  });
+
+  // ------------------------------------------------------------------
+  // Apertura automática de archivos .job enviados desde el
+  // "Portafolio Pizarrón JoB" mediante parámetros en la URL:
+  //   ?jobUrl=<URL del archivo .job>&jobName=<nombre a mostrar>
+  // ------------------------------------------------------------------
+  (function ProcesoAutoAbrirDesdePortafolio() {
+    const parametros = new URLSearchParams(window.location.search);
+    const jobUrl = parametros.get('jobUrl');
+    const jobName = parametros.get('jobName');
+    if (!jobUrl) return;
+
+    // jobUrl apunta a Google Apps Script: el navegador bloquea la petición
+    // directa por CORS, así que la enrutamos a través de un proxy público.
+    const urlProxy = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(jobUrl);
+
+    fetch(urlProxy)
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
         return res.text();
       })
-      .then(text => {
-        const exito = cargarDatosCuaderno(text);
-        if (exito) {
-          // Limpiamos la URL para que al refrescar (F5) no intente volver a descargar
-          window.history.replaceState({}, document.title, window.location.pathname);
+      .then((texto) => {
+        const datos = JSON.parse(texto);
+        const cargado = CargarDatosCuadernoEnPizarra(datos);
+        if (cargado) {
+          // Viene de la nube (Portafolio Pizarrón JoB), no hay archivo local
+          // que sobrescribir: "Guardar" se comportará como "Guardar como".
+          handleArchivoActual = null;
         }
       })
-      .catch(err => {
-        console.error('❌ Error al cargar desde URL:', err);
-        alert('No se pudo cargar el archivo desde el Portafolio. Revisa tu conexión a internet.');
+      .catch((err) => {
+        console.error('❌ Error al abrir archivo enviado desde el Portafolio Pizarrón JoB:', err);
+        alert('No se pudo abrir el archivo "' + (jobName || '') + '" enviado desde el Portafolio. Intenta abrirlo manualmente con el botón "Abrir cuaderno".');
+      })
+      .finally(() => {
+        // Limpiamos los parámetros de la URL para que un F5 (recargar) no
+        // vuelva a intentar la descarga automáticamente.
+        const urlLimpia = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, urlLimpia);
       });
+  })();
+
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   }
 
   function renderizarPaginaPDF(paginaPdf) {
@@ -2888,9 +3034,6 @@ class SelectionManagerCP {
 
   console.log('✅ Versión con CP (Copiar/Cortar), impresión reparada e indicador de zoom.');
   console.log('✅ Integración con backend de activaciones activa.');
-// LLAMADA AL NUEVO MÓDULO DE CARGA POR URL:
-  ProcesoCargarDesdeURL();
-
 })();
 </script>
 </body>
