@@ -408,11 +408,10 @@
       modalMensaje.className = 'modal-mensaje error';
       return;
     }
-    // Validación LOCAL correcta: todavía NO activamos nada aquí.
-    // La activación real (activado=true + guardarEstado + aplicarEstadoActivacion)
-    // solo debe ocurrir si el backend confirma el registro en Google Sheets.
-    // Ver BLOQUE 2 → procesarRegistro() → window.activarLocalmente().
-    modalMensaje.textContent = '⏳ Registrando licencia en la nube...';
+    activado = true;
+    guardarEstado();
+    aplicarEstadoActivacion();
+    modalMensaje.textContent = '✅ Datos correctos. Registrando en la nube...';
     modalMensaje.className = 'modal-mensaje exito';
     procesarRegistro(usuario, clave);
   }
@@ -430,11 +429,6 @@
   });
 
   window.estaActivado = () => activado;
-  window.activarLocalmente = function () {
-    activado = true;
-    guardarEstado();
-    aplicarEstadoActivacion();
-  };
   cargarEstadoGuardado();
 })();
 
@@ -444,45 +438,41 @@
 const URL_BACKEND = 'https://script.google.com/macros/s/AKfycbxgMk5aLpaxyKXJ4zAXKcPFPDfVz1KxlEB0dc1lhyIJiNL4yrf1nyyeI5hM9wQeuQiVNw/exec';
 
 function procesarRegistro(id, clave) {
-  mostrarMensaje('⏳ Registrando licencia en la nube...');
+  mostrarMensaje('⏳ Conectando con el servidor...');
   const payload = { action: 'activar', id: id, email: '', fechaCompra: '' };
-  console.log('📤 Enviado:', payload);
+  console.log('📤 Enviando payload:', payload);
   fetch(URL_BACKEND, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   })
   .then(res => {
-    console.log('📥 Status:', res.status);
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
+    console.log('📥 Status HTTP:', res.status);
+    if (!res.ok) throw new Error(`HTTP ${res.status} - ${res.statusText}`);
     return res.json();
   })
   .then(data => {
-    console.log('📦 Respuesta:', data);
+    console.log('📦 Datos recibidos:', data);
     if (data.error) {
-      mostrarMensaje('❌ ' + data.error);
+      mostrarMensaje('❌ Error servidor: ' + data.error);
       return;
     }
-    if (data.exito === true) {
-      if (typeof window.activarLocalmente === 'function') window.activarLocalmente();
+    if (data.exito) {
+      localStorage.setItem('pizarron_activado', 'true');
+      localStorage.setItem('pizarron_id', id);
       mostrarMensaje('✅ ' + data.mensaje);
-      setTimeout(() => {
-        const modal = document.getElementById('modalActivacionFondo');
-        if (modal) modal.classList.remove('visible');
-      }, 1500);
+      mostrarFuncionesPremium();
     } else {
       if (data.mensaje && data.mensaje.toLowerCase().includes('fecha de compra')) {
         mostrarFormularioRegistro(id);
       } else {
-        mostrarMensaje('❌ ' + (data.mensaje || 'Error desconocido del servidor.'));
+        mostrarMensaje('❌ ' + (data.mensaje || 'Error desconocido.'));
       }
     }
   })
   .catch(error => {
-    console.error('❌ Error de fetch:', error);
-    console.error('   name:', error.name);
-    console.error('   message:', error.message);
+    console.error('❌ Error en fetch:', error);
     mostrarMensaje('❌ Error de conexión: ' + error.message);
   });
 }
@@ -491,39 +481,30 @@ function mostrarFormularioRegistro(id) {
   const email = prompt('Ingrese su correo electrónico (opcional):', '');
   const fechaCompra = prompt('Ingrese la fecha de compra (ej. 2026-08-16):', '');
   if (!fechaCompra || fechaCompra.trim() === '') {
-    mostrarMensaje('❌ La fecha de compra es obligatoria.');
+    mostrarMensaje('La fecha de compra es obligatoria.');
     return;
   }
-  mostrarMensaje('⏳ Registrando licencia en la nube...');
   const payload = { action: 'activar', id: id, email: email || '', fechaCompra: fechaCompra };
-  console.log('📤 Enviado:', payload);
   fetch(URL_BACKEND, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   })
-  .then(res => {
-    console.log('📥 Status:', res.status);
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
-    return res.json();
-  })
+  .then(res => res.json())
   .then(data => {
-    console.log('📦 Respuesta:', data);
     if (data.exito) {
-      if (typeof window.activarLocalmente === 'function') window.activarLocalmente();
+      localStorage.setItem('pizarron_activado', 'true');
+      localStorage.setItem('pizarron_id', id);
       mostrarMensaje('✅ ' + data.mensaje);
-      setTimeout(() => {
-        const modal = document.getElementById('modalActivacionFondo');
-        if (modal) modal.classList.remove('visible');
-      }, 1500);
+      mostrarFuncionesPremium();
     } else {
       mostrarMensaje('❌ ' + (data.mensaje || 'Error al registrar.'));
     }
   })
   .catch(error => {
-    console.error('❌ Error de fetch:', error);
-    mostrarMensaje('❌ Error de conexión: ' + error.message);
+    console.error(error);
+    mostrarMensaje('❌ Error de conexión. Intente nuevamente.');
   });
 }
 
@@ -2337,45 +2318,67 @@ class SelectionManagerCP {
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  function cargarDatosCuaderno(jsonString) {
+    try {
+      const datos = JSON.parse(jsonString);
+      if (!datos || !Array.isArray(datos.paginas) || datos.paginas.length === 0) {
+        alert('El archivo no parece un cuaderno válido de esta pizarra.');
+        return false;
+      }
+      paginas = datos.paginas.map((p, i) => ({
+        nombre: p.nombre || ('Pág. ' + (i + 1)),
+        fondo: p.fondo || '#ffffff',
+        dibujo: p.dibujo || null,
+        fondoImagen: p.fondoImagen || null
+      }));
+      contadorPaginas = paginas.length;
+      const indiceInicial = Number.isInteger(datos.paginaActivaIndex)
+        ? Math.min(Math.max(datos.paginaActivaIndex, 0), paginas.length - 1)
+        : 0;
+      ProcesoCargarPagina(indiceInicial);
+      return true;
+    } catch (err) {
+      alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
+      return false;
+    }
+  }
 
   function ProcesoAbrirCuaderno(file) {
     if (!file) return;
     const lector = new FileReader();
-    lector.onload = (e) => {
-      try {
-        const datos = JSON.parse(e.target.result);
-        if (!datos || !Array.isArray(datos.paginas) || datos.paginas.length === 0) {
-          alert('El archivo no parece un cuaderno válido de esta pizarra.');
-          return;
-        }
-        paginas = datos.paginas.map((p, i) => ({
-          nombre: p.nombre || ('Pág. ' + (i + 1)),
-          fondo: p.fondo || '#ffffff',
-          dibujo: p.dibujo || null,
-          fondoImagen: p.fondoImagen || null
-        }));
-        contadorPaginas = paginas.length;
-        const indiceInicial = Number.isInteger(datos.paginaActivaIndex)
-          ? Math.min(Math.max(datos.paginaActivaIndex, 0), paginas.length - 1)
-          : 0;
-        ProcesoCargarPagina(indiceInicial);
-      } catch (err) {
-        alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
-      }
-    };
+    lector.onload = (e) => cargarDatosCuaderno(e.target.result);
     lector.readAsText(file);
   }
-
-  bindButton(btnGuardarCuaderno, () => ProcesoGuardarCuaderno());
-  bindButton(btnAbrirCuaderno, () => inputAbrirCuaderno.click());
-  inputAbrirCuaderno.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    ProcesoAbrirCuaderno(file);
-    inputAbrirCuaderno.value = '';
-  });
-
-  if (typeof pdfjsLib !== 'undefined') {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    // ======================================================================
+  // MÓDULO: Cargar Cuaderno desde URL (Integración Portafolio JoB)
+  // ======================================================================
+  function ProcesoCargarDesdeURL() {
+    const params = new URLSearchParams(window.location.search);
+    const jobUrl = params.get('jobUrl');
+    
+    if (!jobUrl) return; // Si no hay URL, no hace nada y continúa normal
+    
+    console.log('🔗 Detectado parámetro jobUrl. Intentando cargar...');
+    
+    // Usamos un proxy CORS público para evitar el bloqueo de Google Apps Script
+    const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(jobUrl);
+    
+    fetch(proxyUrl)
+      .then(res => {
+        if (!res.ok) throw new Error('Error de red o proxy CORS');
+        return res.text();
+      })
+      .then(text => {
+        const exito = cargarDatosCuaderno(text);
+        if (exito) {
+          // Limpiamos la URL para que al refrescar (F5) no intente volver a descargar
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      })
+      .catch(err => {
+        console.error('❌ Error al cargar desde URL:', err);
+        alert('No se pudo cargar el archivo desde el Portafolio. Revisa tu conexión a internet.');
+      });
   }
 
   function renderizarPaginaPDF(paginaPdf) {
@@ -2885,6 +2888,9 @@ class SelectionManagerCP {
 
   console.log('✅ Versión con CP (Copiar/Cortar), impresión reparada e indicador de zoom.');
   console.log('✅ Integración con backend de activaciones activa.');
+// LLAMADA AL NUEVO MÓDULO DE CARGA POR URL:
+  ProcesoCargarDesdeURL();
+
 })();
 </script>
 </body>
