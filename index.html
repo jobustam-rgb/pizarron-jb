@@ -408,10 +408,11 @@
       modalMensaje.className = 'modal-mensaje error';
       return;
     }
-    activado = true;
-    guardarEstado();
-    aplicarEstadoActivacion();
-    modalMensaje.textContent = '✅ Datos correctos. Registrando en la nube...';
+    // Validación LOCAL correcta: todavía NO activamos nada aquí.
+    // La activación real (activado=true + guardarEstado + aplicarEstadoActivacion)
+    // solo debe ocurrir si el backend confirma el registro en Google Sheets.
+    // Ver BLOQUE 2 → procesarRegistro() → window.activarLocalmente().
+    modalMensaje.textContent = '⏳ Registrando licencia en la nube...';
     modalMensaje.className = 'modal-mensaje exito';
     procesarRegistro(usuario, clave);
   }
@@ -429,6 +430,11 @@
   });
 
   window.estaActivado = () => activado;
+  window.activarLocalmente = function () {
+    activado = true;
+    guardarEstado();
+    aplicarEstadoActivacion();
+  };
   cargarEstadoGuardado();
 })();
 
@@ -438,41 +444,45 @@
 const URL_BACKEND = 'https://script.google.com/macros/s/AKfycbxgMk5aLpaxyKXJ4zAXKcPFPDfVz1KxlEB0dc1lhyIJiNL4yrf1nyyeI5hM9wQeuQiVNw/exec';
 
 function procesarRegistro(id, clave) {
-  mostrarMensaje('⏳ Conectando con el servidor...');
+  mostrarMensaje('⏳ Registrando licencia en la nube...');
   const payload = { action: 'activar', id: id, email: '', fechaCompra: '' };
-  console.log('📤 Enviando payload:', payload);
+  console.log('📤 Enviado:', payload);
   fetch(URL_BACKEND, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   })
   .then(res => {
-    console.log('📥 Status HTTP:', res.status);
-    if (!res.ok) throw new Error(`HTTP ${res.status} - ${res.statusText}`);
+    console.log('📥 Status:', res.status);
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
     return res.json();
   })
   .then(data => {
-    console.log('📦 Datos recibidos:', data);
+    console.log('📦 Respuesta:', data);
     if (data.error) {
-      mostrarMensaje('❌ Error servidor: ' + data.error);
+      mostrarMensaje('❌ ' + data.error);
       return;
     }
-    if (data.exito) {
-      localStorage.setItem('pizarron_activado', 'true');
-      localStorage.setItem('pizarron_id', id);
+    if (data.exito === true) {
+      if (typeof window.activarLocalmente === 'function') window.activarLocalmente();
       mostrarMensaje('✅ ' + data.mensaje);
-      mostrarFuncionesPremium();
+      setTimeout(() => {
+        const modal = document.getElementById('modalActivacionFondo');
+        if (modal) modal.classList.remove('visible');
+      }, 1500);
     } else {
       if (data.mensaje && data.mensaje.toLowerCase().includes('fecha de compra')) {
         mostrarFormularioRegistro(id);
       } else {
-        mostrarMensaje('❌ ' + (data.mensaje || 'Error desconocido.'));
+        mostrarMensaje('❌ ' + (data.mensaje || 'Error desconocido del servidor.'));
       }
     }
   })
   .catch(error => {
-    console.error('❌ Error en fetch:', error);
+    console.error('❌ Error de fetch:', error);
+    console.error('   name:', error.name);
+    console.error('   message:', error.message);
     mostrarMensaje('❌ Error de conexión: ' + error.message);
   });
 }
@@ -481,30 +491,39 @@ function mostrarFormularioRegistro(id) {
   const email = prompt('Ingrese su correo electrónico (opcional):', '');
   const fechaCompra = prompt('Ingrese la fecha de compra (ej. 2026-08-16):', '');
   if (!fechaCompra || fechaCompra.trim() === '') {
-    mostrarMensaje('La fecha de compra es obligatoria.');
+    mostrarMensaje('❌ La fecha de compra es obligatoria.');
     return;
   }
+  mostrarMensaje('⏳ Registrando licencia en la nube...');
   const payload = { action: 'activar', id: id, email: email || '', fechaCompra: fechaCompra };
+  console.log('📤 Enviado:', payload);
   fetch(URL_BACKEND, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   })
-  .then(res => res.json())
+  .then(res => {
+    console.log('📥 Status:', res.status);
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' - ' + res.statusText);
+    return res.json();
+  })
   .then(data => {
+    console.log('📦 Respuesta:', data);
     if (data.exito) {
-      localStorage.setItem('pizarron_activado', 'true');
-      localStorage.setItem('pizarron_id', id);
+      if (typeof window.activarLocalmente === 'function') window.activarLocalmente();
       mostrarMensaje('✅ ' + data.mensaje);
-      mostrarFuncionesPremium();
+      setTimeout(() => {
+        const modal = document.getElementById('modalActivacionFondo');
+        if (modal) modal.classList.remove('visible');
+      }, 1500);
     } else {
       mostrarMensaje('❌ ' + (data.mensaje || 'Error al registrar.'));
     }
   })
   .catch(error => {
-    console.error(error);
-    mostrarMensaje('❌ Error de conexión. Intente nuevamente.');
+    console.error('❌ Error de fetch:', error);
+    mostrarMensaje('❌ Error de conexión: ' + error.message);
   });
 }
 
