@@ -11,9 +11,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Pizarrón JB">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" crossorigin="anonymous">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
   <style>
     /* ===== ESTILOS COMPLETOS (igual que antes) ===== */
     * { margin:0; padding:0; box-sizing:border-box; user-select:none; }
@@ -25,6 +25,10 @@
     .iconos-barra-superior.contraida { max-width:0; opacity:0; pointer-events:none; }
     #btnToggleBarraSuperior i { transition: transform 0.3s ease; }
     #btnToggleBarraSuperior.contraido i { transform: rotate(180deg); }
+    .agarre-barra { width: 22px; height: 32px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #9aa6b6; font-size: 14px; cursor: grab; touch-action: none; border-radius: 40px; transition: color 0.15s ease, background 0.15s ease; }
+    .agarre-barra:hover { color: #1a2634; background: rgba(0,0,0,0.06); }
+    .barra-superior.arrastrando { box-shadow: 0 12px 32px rgba(0,0,0,0.2); }
+    .barra-superior.arrastrando .agarre-barra { cursor: grabbing; color: #1a2634; }
     .barra-superior .btn-icon { width: 32px; height: 32px; border: none; background: transparent; border-radius: 40px; color: #3a3f4b; font-size: 16px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; touch-action: manipulation; }
     .barra-superior .btn-icon:hover { background: rgba(0,0,0,0.06); transform: scale(1.05); }
     .barra-superior .btn-icon:active { transform: scale(0.92); }
@@ -105,7 +109,14 @@
     .floating-panel .grosor-btn { width: 36px; height: 36px; border-radius: 8px; border: 2px solid #d0d7e2; background: transparent; color: #1a2634; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: 0.15s; touch-action: manipulation; display: flex; align-items: center; justify-content: center; }
     .floating-panel .grosor-btn:hover { background: #eef2f7; }
     .floating-panel .grosor-btn.seleccionado { border-color: #1a2634; background: #d0d9e8; }
-    .btn-cp-accion { width: 34px; height: 34px; font-size: 0.85rem; }
+    .btn-cp-accion { width: 34px; height: 34px; font-size: 0.85rem; border: none; background: transparent; border-radius: 8px; color: #3a3f4b; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.15s ease; touch-action: manipulation; }
+    .btn-cp-accion:hover { background: #eef2f7; }
+    .btn-cp-accion:active { transform: scale(0.92); }
+    .btn-cp-accion:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+    .btn-escalar { width: auto; min-width: 36px; height: 34px; border-radius: 8px; border: 2px solid #d0d7e2; background: transparent; color: #1a2634; font-weight: 600; font-size: 0.75rem; cursor: pointer; transition: 0.15s; touch-action: manipulation; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .btn-escalar:hover { background: #eef2f7; }
+    .btn-escalar:active { transform: scale(0.95); }
+    .separador-cp { width: 1px; height: 24px; background: #d0d7e2; margin: 0 4px; }
     #btnCopiarCP.modo-copiar { background: #2d8f4a !important; color: #fff !important; border-color: #1a5a2a !important; box-shadow: 0 0 0 2px rgba(45,143,74,0.5) !important; }
     #btnCortarCP.modo-cortar { background: #c2410c !important; color: #fff !important; border-color: #8a2e08 !important; box-shadow: 0 0 0 2px rgba(194,65,12,0.5) !important; }
     .firma { position: absolute; bottom: 12px; right: 20px; z-index: 20; font-size: 13px; color: #8a96a8; background: rgba(255,255,255,0.7); backdrop-filter: blur(4px); padding: 4px 14px; border-radius: 30px; border: 1px solid rgba(255,255,255,0.5); pointer-events: none; }
@@ -150,7 +161,9 @@
 
     <!-- BARRA SUPERIOR -->
     <div class="barra-superior" id="barraSuperior">
-      <button class="btn-icon" id="btnActivacion" title="Activar funciones (Importar PDF / Instalar app)"><i class="fas fa-lock"></i></button>
+      <span class="agarre-barra" id="agarreBarraSuperior" title="Arrastra para mover el menú · doble clic para devolverlo a su lugar"><i class="fas fa-grip-vertical"></i></span>
+      <div class="separador-vertical"></div>
+      <button class="btn-icon" id="btnActivacion" title="Activar funciones (Importar PDF / Pegar imagen)"><i class="fas fa-lock"></i></button>
       <div class="separador-vertical"></div>
       <button class="btn-icon" id="btnDeshacer" title="Deshacer" disabled><i class="fas fa-undo"></i></button>
       <div class="separador-vertical"></div>
@@ -187,8 +200,8 @@
         <button class="btn-icon" id="btnMoverDerecha" title="Mover la vista a la derecha"><i class="fas fa-arrow-right"></i></button>
         <button class="btn-icon" id="btnMoverArriba" title="Mover la vista hacia arriba"><i class="fas fa-arrow-up"></i></button>
         <button class="btn-icon" id="btnMoverAbajo" title="Mover la vista hacia abajo"><i class="fas fa-arrow-down"></i></button>
-        <div class="separador-vertical" id="separadorInstalar" style="display:none;"></div>
-        <button class="btn-icon" id="btnInstalarApp" title="Instalar como aplicación" style="display:none;"><i class="fas fa-download"></i></button>
+        <div class="separador-vertical" id="separadorInstalar"></div>
+        <button class="btn-icon" id="btnInstalarApp" title="Instalar Pizarrón JoB como aplicación (gratis)"><i class="fas fa-download"></i></button>
       </div>
     </div>
 
@@ -263,12 +276,17 @@
           <span class="color-swatch" style="background:#01796F;" data-color="#01796F" title="Verde pino"></span>
         </div>
       </div>
-      <div class="floating-panel" id="panelSeleccionCP" style="min-width:auto; pointer-events:auto;">
-        <div style="display:flex; gap:6px; justify-content:center;">
-          <button class="btn-icon btn-cp-accion" id="btnCopiarCP" title="Copiar y mover (deja el original)"><i class="fas fa-copy"></i></button>
-          <button class="btn-icon btn-cp-accion" id="btnCortarCP" title="Cortar y mover (quita el original)"><i class="fas fa-cut"></i></button>
-          <button class="btn-icon btn-cp-accion" id="btnPegarCP" title="Confirmar posición" disabled><i class="fas fa-check"></i></button>
-          <button class="btn-icon btn-cp-accion" id="btnEliminarCP" title="Eliminar"><i class="fas fa-trash-alt"></i></button>
+      <div class="floating-panel" id="panelSeleccionCP" style="min-width:auto; pointer-events:auto; padding: 8px 12px;">
+        <div style="display:flex; gap:6px; justify-content:center; align-items:center;">
+          <button class="btn-cp-accion" id="btnCopiarCP" title="Copiar y mover (deja el original)"><i class="fas fa-copy"></i></button>
+          <button class="btn-cp-accion" id="btnCortarCP" title="Cortar y mover (quita el original)"><i class="fas fa-cut"></i></button>
+          <div class="separador-cp"></div>
+          <button class="btn-escalar" data-factor="0.5" title="Reducir al 50%">1/2</button>
+          <button class="btn-escalar" data-factor="0.75" title="Reducir al 75%">3/4</button>
+          <button class="btn-escalar" data-factor="1.25" title="Aumentar al 125%">5/4</button>
+          <div class="separador-cp"></div>
+          <button class="btn-cp-accion" id="btnPegarCP" title="Confirmar posición" disabled><i class="fas fa-check"></i></button>
+          <button class="btn-cp-accion" id="btnEliminarCP" title="Eliminar"><i class="fas fa-trash-alt"></i></button>
         </div>
       </div>
       <div class="firma">https://sites.google.com/view/pizarron-job/inicio</div>
@@ -282,7 +300,7 @@
   <div class="modal-activacion">
     <div class="modal-icono"><i class="fas fa-lock" id="modalActivacionIcono"></i></div>
     <h3>Activación de funciones</h3>
-    <p id="modalActivacionTexto">Ingresa tu <strong>Usuario</strong> y <strong>Clave</strong> (5 caracteres cada uno) para habilitar <strong>Importar PDF</strong> e <strong>Instalar app</strong>.</p>
+    <p id="modalActivacionTexto">Ingresa tu <strong>Usuario</strong> y <strong>Clave</strong> (5 caracteres cada uno) para habilitar <strong>Importar PDF</strong> y <strong>Pegar imagen</strong>.</p>
     <div class="campos-activacion">
       <div class="campo-activacion">
         <label for="inputUsuarioActivacion">Usuario</label>
@@ -297,6 +315,18 @@
     <div class="modal-botones">
       <button class="btn-modal btn-modal-secundario" id="btnCerrarActivacion">Cerrar</button>
       <button class="btn-modal btn-modal-primario" id="btnVerificarActivacion">Verificar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL DE INSTALACIÓN (ayuda cuando el navegador no ofrece el diálogo directo) ===== -->
+<div class="modal-fondo" id="modalInstalarFondo">
+  <div class="modal-activacion">
+    <div class="modal-icono"><i class="fas fa-download"></i></div>
+    <h3>Instalar Pizarrón JoB</h3>
+    <p id="modalInstalarTexto"></p>
+    <div class="modal-botones">
+      <button class="btn-modal btn-modal-primario" id="btnCerrarInstalar">Entendido</button>
     </div>
   </div>
 </div>
@@ -362,9 +392,6 @@
     if (btnPegarImagen) btnPegarImagen.disabled = !activado;
     btnActivacion.querySelector('i').className = activado ? 'fas fa-unlock' : 'fas fa-lock';
     btnActivacion.classList.toggle('activo', activado);
-    if (activado && typeof mostrarBotonInstalarSiCorresponde === 'function') {
-      mostrarBotonInstalarSiCorresponde();
-    }
   }
 
   function cargarEstadoGuardado() {
@@ -536,26 +563,6 @@ function mostrarMensaje(texto) {
     if (texto.includes('❌') || texto.includes('Error')) el.classList.add('error');
     else if (texto.includes('✅') || texto.includes('exito')) el.classList.add('exito');
   } else alert(texto);
-}
-
-function mostrarFuncionesPremium() {
-  const btnPDF = document.getElementById('btnImportarPDF');
-  const btnInstalar = document.getElementById('btnInstalarApp');
-  const btnPegarImagen = document.getElementById('btnPegarImagen');
-  if (btnPDF) btnPDF.disabled = false;
-  if (btnPegarImagen) btnPegarImagen.disabled = false;
-  if (btnInstalar) btnInstalar.style.display = 'inline-flex';
-  const separador = document.getElementById('separadorInstalar');
-  if (separador) separador.style.display = 'block';
-  const btnActivacion = document.getElementById('btnActivacion');
-  if (btnActivacion) {
-    btnActivacion.querySelector('i').className = 'fas fa-unlock';
-    btnActivacion.classList.add('activo');
-  }
-  setTimeout(() => {
-    const modal = document.getElementById('modalActivacionFondo');
-    if (modal) modal.classList.remove('visible');
-  }, 2000);
 }
 
 // ======================================================================
@@ -1283,7 +1290,7 @@ class SelectionManager {
 }
 
 // ======================================================================
-// BLOQUE 5 – SELECTION MANAGER CP
+// BLOQUE 5 – SELECTION MANAGER CP (PRECISIÓN TÁCTIL)
 // ======================================================================
 class SelectionManagerCP {
   constructor(opciones) {
@@ -1295,9 +1302,6 @@ class SelectionManagerCP {
       ctx.save(); ctx.fillStyle = this.obtenerColorFondo(); ctx.fillRect(x, y, w, h); ctx.restore();
     });
     this.guardarEstado = opciones.guardarEstado || (() => {});
-    this.handleSize = opciones.handleSize || 12;
-    this.handleSizeGrande = this.handleSize * 2; // un solo nodo (esquina) más fácil de tomar
-    this.handleGrandeId = 'br'; // esquina inferior derecha; el resto sigue igual
     this.getTransform = opciones.getTransform || (() => ({ panX: 0, panY: 0, zoom: 1 }));
 
     this.ctxP = this.canvasP.getContext('2d');
@@ -1306,13 +1310,11 @@ class SelectionManagerCP {
     this.H = this.canvasP.height;
 
     this.seleccion = null;
-    this.portapapeles = null;
     this.tipoOperacion = null;
     this.activo = false;
 
     this.isSelecting = false;
     this.selectionDrag = null;
-    this.resizeHandle = null;
     this.startX = 0;
     this.startY = 0;
 
@@ -1325,6 +1327,7 @@ class SelectionManagerCP {
     this.btnCortar = document.getElementById('btnCortarCP');
     this.btnPegar = document.getElementById('btnPegarCP');
     this.btnEliminar = document.getElementById('btnEliminarCP');
+    this.botonesEscalar = document.querySelectorAll('.btn-escalar');
 
     this._onPointerDown = this._onPointerDown.bind(this);
     this._onPointerMove = this._onPointerMove.bind(this);
@@ -1355,7 +1358,6 @@ class SelectionManagerCP {
     this.seleccion = null;
     this.isSelecting = false;
     this.selectionDrag = null;
-    this.resizeHandle = null;
     this.dragTempCanvas = null;
     this.dragOriginalRect = null;
     this.dragCurrentRect = null;
@@ -1368,6 +1370,7 @@ class SelectionManagerCP {
   actualizarBotonesPanel() {
     const enOperacion = !!this.tipoOperacion;
     [this.btnCopiar, this.btnCortar, this.btnEliminar].forEach(b => { if (b) b.disabled = enOperacion; });
+    this.botonesEscalar.forEach(b => b.disabled = !enOperacion);
     if (this.btnPegar) this.btnPegar.disabled = !enOperacion;
     if (this.btnCopiar) this.btnCopiar.classList.toggle('modo-copiar', this.tipoOperacion === 'copiar');
     if (this.btnCortar) this.btnCortar.classList.toggle('modo-cortar', this.tipoOperacion === 'cortar');
@@ -1376,8 +1379,12 @@ class SelectionManagerCP {
 
   _prepararOperacion(tipo) {
     if (!this.seleccion || this.tipoOperacion) return;
-    const { x, y, w, h } = this.seleccion;
+    let { x, y, w, h } = this.seleccion;
+    if (w < 0) { x += w; w = -w; }
+    if (h < 0) { y += h; h = -h; }
     if (w < 2 || h < 2) return;
+    
+    this.seleccion = { x, y, w, h };
     const imgData = this.ctxP.getImageData(x, y, w, h);
     this.dragTempCanvas = document.createElement('canvas');
     this.dragTempCanvas.width = w;
@@ -1392,6 +1399,16 @@ class SelectionManagerCP {
 
   copiar() { this._prepararOperacion('copiar'); }
   cortar() { this._prepararOperacion('cortar'); }
+
+  escalar(factor) {
+    if (!this.tipoOperacion || !this.dragTempCanvas || !this.dragOriginalRect) return;
+    const { x, y } = this.dragCurrentRect;
+    const newW = this.dragOriginalRect.w * factor;
+    const newH = this.dragOriginalRect.h * factor;
+    this.dragCurrentRect = { x, y, w: newW, h: newH };
+    this.seleccion = { ...this.dragCurrentRect };
+    this.dibujarSeleccion();
+  }
 
   pegar(callback) {
     if (!this.tipoOperacion || !this.dragTempCanvas || !this.dragCurrentRect) {
@@ -1411,7 +1428,9 @@ class SelectionManagerCP {
 
   eliminar(callback) {
     if (!this.seleccion || this.tipoOperacion) { if (callback) callback(); return; }
-    const { x, y, w, h } = this.seleccion;
+    let { x, y, w, h } = this.seleccion;
+    if (w < 0) { x += w; w = -w; }
+    if (h < 0) { y += h; h = -h; }
     this.ctxP.clearRect(x, y, w, h);
     this.guardarEstado();
     this.limpiarSeleccion();
@@ -1424,6 +1443,25 @@ class SelectionManagerCP {
       if (this.panel) this.panel.classList.remove('visible');
       return;
     }
+
+    if (this.tipoOperacion && this.dragTempCanvas && this.dragCurrentRect) {
+      const { x: ox, y: oy, w: ow, h: oh } = this.dragOriginalRect;
+      
+      // Si es "cortar", tapamos el original para que dé el efecto de que fue extraído.
+      // Si es "copiar", NO tapamos el original, permitiendo que se vea al 100% en el canvas principal.
+      if (this.tipoOperacion === 'cortar') {
+        this.pintarFondoEnRect(this.ctxT, ox, oy, ow, oh);
+      }
+      
+      // Dibujamos la "copia fantasma" (la que se mueve) al 50% de opacidad.
+      this.ctxT.save();
+      this.ctxT.globalAlpha = 0.5;
+      const { x, y, w, h } = this.dragCurrentRect;
+      this.ctxT.drawImage(this.dragTempCanvas, x, y, w, h);
+      this.ctxT.restore();
+    }
+
+    // Dibujamos el recuadro de selección punteado
     const { x, y, w, h } = this.seleccion;
     this.ctxT.save();
     this.ctxT.setLineDash([6, 6]);
@@ -1431,20 +1469,8 @@ class SelectionManagerCP {
     this.ctxT.lineWidth = 2;
     this.ctxT.strokeRect(x, y, w, h);
     this.ctxT.restore();
-    const handles = this._getHandles(x, y, w, h);
-    this.ctxT.save();
-    this.ctxT.fillStyle = '#2c6b9e';
-    handles.forEach(hd => {
-      const esGrande = hd.id === this.handleGrandeId;
-      const tam = esGrande ? this.handleSizeGrande : this.handleSize;
-      this.ctxT.fillRect(hd.x - tam/2, hd.y - tam/2, tam, tam);
-      if (esGrande) {
-        this.ctxT.strokeStyle = '#ffffff';
-        this.ctxT.lineWidth = 2;
-        this.ctxT.strokeRect(hd.x - tam/2, hd.y - tam/2, tam, tam);
-      }
-    });
-    this.ctxT.restore();
+
+    // Mostramos el panel de acciones si hay una selección válida
     if (this.panel) {
       this.panel.classList.add('visible');
       this.panel.style.display = 'flex';
@@ -1453,35 +1479,12 @@ class SelectionManagerCP {
       const scaleY = this.H / rect.height;
       const px = (x + w/2) * scaleX + this.getTransform().panX * scaleX + rect.left;
       const py = (y - 60) * scaleY + this.getTransform().panY * scaleY + rect.top;
-      const panelWidth = Math.min(200, window.innerWidth - 20);
-      const panelHeight = this.panel.offsetHeight || 80;
-      this.panel.style.left = Math.max(10, Math.min(px, window.innerWidth - panelWidth - 10)) + 'px';
+      const panelWidth = Math.min(280, window.innerWidth - 20);
+      const panelHeight = this.panel.offsetHeight || 50;
+      this.panel.style.left = Math.max(10, Math.min(px - panelWidth/2, window.innerWidth - panelWidth - 10)) + 'px';
       this.panel.style.top = Math.max(10, Math.min(py, window.innerHeight - panelHeight - 10)) + 'px';
     }
     this.actualizarBotonesPanel();
-  }
-
-  _getHandles(x, y, w, h) {
-    return [
-      { x, y, id: 'tl' },
-      { x: x + w/2, y, id: 't' },
-      { x: x + w, y, id: 'tr' },
-      { x: x + w, y: y + h/2, id: 'r' },
-      { x: x + w, y: y + h, id: 'br' },
-      { x: x + w/2, y: y + h, id: 'b' },
-      { x, y: y + h, id: 'bl' },
-      { x, y: y + h/2, id: 'l' }
-    ];
-  }
-
-  _getHandleAt(x, y) {
-    if (!this.seleccion) return null;
-    const handles = this._getHandles(this.seleccion.x, this.seleccion.y, this.seleccion.w, this.seleccion.h);
-    const half = this.handleSize / 2;
-    for (let h of handles) {
-      if (Math.abs(x - h.x) < half && Math.abs(y - h.y) < half) return h.id;
-    }
-    return null;
   }
 
   _getCoords(e) {
@@ -1514,14 +1517,6 @@ class SelectionManagerCP {
         y >= this.seleccion.y && y <= this.seleccion.y + this.seleccion.h
       );
       if (this.tipoOperacion) {
-        const handle = this._getHandleAt(x, y);
-        if (handle) {
-          this.resizeHandle = handle;
-          this.selectionDrag = 'resize';
-          this.startX = x;
-          this.startY = y;
-          return;
-        }
         if (dentroDeSeleccion) {
           this.selectionDrag = 'move';
           this.startX = x;
@@ -1560,12 +1555,6 @@ class SelectionManagerCP {
       this.startY = y;
       return;
     }
-    if (this.selectionDrag === 'resize') {
-      this._redimensionarSeleccionConContenido(this.resizeHandle, x, y);
-      this.startX = x;
-      this.startY = y;
-      return;
-    }
   }
 
   _onPointerUp(e) {
@@ -1585,20 +1574,7 @@ class SelectionManagerCP {
     }
     if (this.selectionDrag) {
       this.selectionDrag = null;
-      this.resizeHandle = null;
     }
-  }
-
-  _iniciarArrastreContenido() {
-    if (!this.seleccion) return;
-    const { x, y, w, h } = this.seleccion;
-    const imgData = this.ctxP.getImageData(x, y, w, h);
-    this.dragTempCanvas = document.createElement('canvas');
-    this.dragTempCanvas.width = w;
-    this.dragTempCanvas.height = h;
-    this.dragTempCanvas.getContext('2d').putImageData(imgData, 0, 0);
-    this.dragOriginalRect = { x, y, w, h };
-    this.dragCurrentRect = { x, y, w, h };
   }
 
   _moverSeleccionConContenido(dx, dy) {
@@ -1606,38 +1582,8 @@ class SelectionManagerCP {
     const { w, h } = this.dragCurrentRect;
     const newX = this.dragCurrentRect.x + dx;
     const newY = this.dragCurrentRect.y + dy;
-    this.ctxT.clearRect(0, 0, this.W, this.H);
-    const { x: origX, y: origY, w: origW, h: origH } = this.dragOriginalRect;
-    this.pintarFondoEnRect(this.ctxT, origX, origY, origW, origH);
-    this.ctxT.drawImage(this.dragTempCanvas, newX, newY, w, h);
-    this.seleccion.x = newX;
-    this.seleccion.y = newY;
     this.dragCurrentRect = { x: newX, y: newY, w, h };
-    this.dibujarSeleccion();
-  }
-
-  _redimensionarSeleccionConContenido(handle, x, y) {
-    if (!this.seleccion || !this.dragTempCanvas || !this.dragOriginalRect) return;
-    let { x: sx, y: sy, w, h } = this.dragOriginalRect;
-    const origX = sx, origY = sy, origW = w, origH = h;
-    switch (handle) {
-      case 'tl': sx = x; sy = y; w = origX + origW - x; h = origY + origH - y; break;
-      case 't':  sy = y; h = origY + origH - y; break;
-      case 'tr': w = x - origX; h = origY + origH - y; break;
-      case 'r':  w = x - origX; break;
-      case 'br': w = x - origX; h = y - origY; break;
-      case 'b':  h = y - origY; break;
-      case 'bl': sx = x; w = origX + origW - x; h = y - origY; break;
-      case 'l':  sx = x; w = origX + origW - x; break;
-      default: return;
-    }
-    if (w < 5) w = 5;
-    if (h < 5) h = 5;
-    this.ctxT.clearRect(0, 0, this.W, this.H);
-    this.pintarFondoEnRect(this.ctxT, origX, origY, origW, origH);
-    this.ctxT.drawImage(this.dragTempCanvas, sx, sy, w, h);
-    this.seleccion = { x: sx, y: sy, w, h };
-    this.dragCurrentRect = { x: sx, y: sy, w, h };
+    this.seleccion = { ...this.dragCurrentRect };
     this.dibujarSeleccion();
   }
 
@@ -1741,6 +1687,7 @@ class SelectionManagerCP {
   const btnCortarCP = document.getElementById('btnCortarCP');
   const btnPegarCP = document.getElementById('btnPegarCP');
   const btnEliminarCP = document.getElementById('btnEliminarCP');
+  const botonesEscalar = document.querySelectorAll('.btn-escalar');
 
   const colorSwatchesLapiz = document.querySelectorAll('#coloresLapiz .color-swatch');
   const grosorBtnsLapiz = document.querySelectorAll('#grosorLapiz .grosor-btn');
@@ -1770,7 +1717,6 @@ class SelectionManagerCP {
     pintarFondoEnRect: pintarFondoRealEnRect,
     guardarEstado: Pizarra.guardarEstado,
     getTransform: Pizarra.getTransform,
-    handleSize: 12,
   });
 
   let grupo1Contraido = false, grupo2Contraido = false;
@@ -1989,6 +1935,9 @@ class SelectionManagerCP {
   bindActionCP(btnEliminarCP, () => {
     selectorCP.eliminar(() => { setTool('lapiz', btnLapiz); });
   });
+  botonesEscalar.forEach(btn => {
+    bindActionCP(btn, () => selectorCP.escalar(parseFloat(btn.dataset.factor)));
+  });
 
   colorSwatchesLapiz.forEach(sw => {
     sw.addEventListener('click', e => { e.stopPropagation(); Pizarra.setColor(sw.dataset.color); colorSwatchesLapiz.forEach(s => s.classList.remove('seleccionado')); sw.classList.add('seleccionado'); cerrarPaneles(); });
@@ -2163,39 +2112,89 @@ class SelectionManagerCP {
     });
   }
 
+  // ------------------------------------------------------------------
+  // INSTALAR COMO APLICACIÓN (función libre, no requiere activación)
+  // - Chrome/Edge/Android: usa el diálogo nativo (beforeinstallprompt).
+  // - iOS, Safari y otros: muestra una ayuda corta con los pasos del navegador.
+  // - Si la app ya corre instalada (modo standalone), el botón se oculta.
+  // ------------------------------------------------------------------
   let eventoInstalacionDiferido = null;
-  function mostrarBotonInstalarSiCorresponde() {
-    const activado = typeof window.estaActivado === 'function' && window.estaActivado();
-    if (activado) {
-      btnInstalarApp.style.display = 'inline-flex';
-      separadorInstalar.style.display = 'block';
-    }
+  const modalInstalarFondo = document.getElementById('modalInstalarFondo');
+  const modalInstalarTexto = document.getElementById('modalInstalarTexto');
+  const btnCerrarInstalar = document.getElementById('btnCerrarInstalar');
+
+  function estaInstaladaComoApp() {
+    return window.matchMedia('(display-mode: standalone)').matches ||
+           window.matchMedia('(display-mode: fullscreen)').matches ||
+           window.navigator.standalone === true;
   }
-  window.mostrarBotonInstalarSiCorresponde = mostrarBotonInstalarSiCorresponde;
+
+  function actualizarBotonInstalar() {
+    const ocultar = estaInstaladaComoApp();
+    btnInstalarApp.style.display = ocultar ? 'none' : 'inline-flex';
+    separadorInstalar.style.display = ocultar ? 'none' : 'block';
+  }
+
+  function textoAyudaInstalacion() {
+    const ua = navigator.userAgent || '';
+    const esIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const esAndroid = /Android/i.test(ua);
+    const esFirefox = /Firefox\//.test(ua) && !esAndroid;
+    const esSafariEscritorio = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) && !esIOS;
+    if (esIOS) {
+      return 'En iPhone o iPad: toca el botón <strong>Compartir</strong> (el cuadro con la flecha hacia arriba) y elige <strong>«Añadir a pantalla de inicio»</strong>.';
+    }
+    if (esSafariEscritorio) {
+      return 'En Safari (Mac): abre el menú <strong>Archivo</strong> y elige <strong>«Añadir al Dock»</strong>.';
+    }
+    if (esFirefox) {
+      return 'Firefox de escritorio no permite instalar aplicaciones web. Abre esta página en <strong>Chrome</strong> o <strong>Edge</strong> para instalarla.';
+    }
+    if (esAndroid) {
+      return 'Abre el menú <strong>⋮</strong> del navegador y elige <strong>«Instalar aplicación»</strong> o <strong>«Añadir a pantalla de inicio»</strong>.';
+    }
+    return 'Busca el ícono de instalar <i class="fas fa-download"></i> en la barra de direcciones, o abre el menú del navegador (<strong>⋮</strong>) y elige <strong>«Instalar Pizarrón JoB»</strong>. Si no aparece, recarga la página (se requiere HTTPS).';
+  }
+
+  function abrirModalInstalacion() {
+    modalInstalarTexto.innerHTML = textoAyudaInstalacion();
+    modalInstalarFondo.classList.add('visible');
+  }
+  function cerrarModalInstalacion() { modalInstalarFondo.classList.remove('visible'); }
+  btnCerrarInstalar.addEventListener('click', cerrarModalInstalacion);
+  modalInstalarFondo.addEventListener('click', (e) => { if (e.target === modalInstalarFondo) cerrarModalInstalacion(); });
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     eventoInstalacionDiferido = e;
-    mostrarBotonInstalarSiCorresponde();
+    actualizarBotonInstalar();
   });
 
   bindButton(btnInstalarApp, async () => {
     if (!eventoInstalacionDiferido) {
-      alert('Este navegador todavía no ofrece instalar la app en este momento.\n\nRecarga la página, y verifica que estés usando Chrome o Edge sobre HTTPS (o que la app no esté ya instalada).');
+      abrirModalInstalacion();
       return;
     }
     eventoInstalacionDiferido.prompt();
-    await eventoInstalacionDiferido.userChoice;
+    try {
+      const eleccion = await eventoInstalacionDiferido.userChoice;
+      if (eleccion && eleccion.outcome === 'accepted') {
+        btnInstalarApp.style.display = 'none';
+        separadorInstalar.style.display = 'none';
+      }
+    } catch (err) { /* el usuario cerró el diálogo */ }
     eventoInstalacionDiferido = null;
-    btnInstalarApp.style.display = 'none';
-    separadorInstalar.style.display = 'none';
   });
 
   window.addEventListener('appinstalled', () => {
+    eventoInstalacionDiferido = null;
     btnInstalarApp.style.display = 'none';
     separadorInstalar.style.display = 'none';
     console.log('✅ Pizarrón instalado como aplicación.');
   });
+
+  window.matchMedia('(display-mode: standalone)').addEventListener('change', actualizarBotonInstalar);
+  actualizarBotonInstalar();
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -2329,6 +2328,7 @@ class SelectionManagerCP {
   // comporta como "Guardar como" hasta que exista un archivo local que
   // sobrescribir.
   let handleArchivoActual = null;
+  let nombreArchivoActual = null; // último nombre .job abierto o guardado (se sugiere en "Guardar como")
 
   function ConstruirDatosCuaderno() {
     ProcesoGuardarPaginaActual();
@@ -2392,7 +2392,7 @@ class SelectionManagerCP {
 
   async function ProcesoGuardarComoCuaderno() {
     const contenidoStr = JSON.stringify(ConstruirDatosCuaderno());
-    const nombreSugerido = NombreSugeridoCuaderno();
+    const nombreSugerido = nombreArchivoActual || NombreSugeridoCuaderno();
 
     if (typeof window.showSaveFilePicker === 'function') {
       try {
@@ -2402,6 +2402,7 @@ class SelectionManagerCP {
         });
         await EscribirEnHandle(handle, contenidoStr);
         handleArchivoActual = handle; // De ahora en más, "Guardar" sobrescribe este archivo.
+        nombreArchivoActual = handle.name;
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return; // el usuario canceló el diálogo
@@ -2438,11 +2439,22 @@ class SelectionManagerCP {
     const lector = new FileReader();
     lector.onload = (e) => {
       try {
-        const datos = JSON.parse(e.target.result);
-        CargarDatosCuadernoEnPizarra(datos);
+        const texto = e.target.result;
+        // Prevención si el usuario intenta abrir un HTML por error
+        if (texto.trim().startsWith('<')) {
+          throw new Error('El archivo parece ser HTML, no un cuaderno (.job).');
+        }
+        const datos = JSON.parse(texto);
+        if (CargarDatosCuadernoEnPizarra(datos)) {
+          nombreArchivoActual = file.name; // para futuros "Guardar como" con el mismo nombre
+        }
       } catch (err) {
-        alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
+        console.error('❌ Error al leer el archivo:', err);
+        alert('No se pudo abrir el cuaderno. El archivo está dañado o no tiene el formato correcto.\n\nDetalle: ' + err.message);
       }
+    };
+    lector.onerror = () => {
+      alert('Error de lectura de archivos. Puede que el archivo esté en uso o no tengas permisos.');
     };
     lector.readAsText(file);
   }
@@ -2459,12 +2471,13 @@ class SelectionManagerCP {
         const datos = JSON.parse(texto);
         if (CargarDatosCuadernoEnPizarra(datos)) {
           handleArchivoActual = handle; // "Guardar" sobrescribirá este mismo archivo.
+          nombreArchivoActual = handle.name;
         }
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return; // el usuario canceló el diálogo
         console.error('❌ Error al abrir con selector de archivos:', err);
-        alert('No se pudo abrir el cuaderno: el archivo está dañado o no tiene el formato correcto.');
+        alert('No se pudo abrir el cuaderno: ' + err.message);
         return;
       }
     }
@@ -2477,8 +2490,10 @@ class SelectionManagerCP {
   bindButton(btnAbrirCuaderno, () => ProcesoAbrirCuadernoConSelector());
   inputAbrirCuaderno.addEventListener('change', (e) => {
     const file = e.target.files[0];
-    ProcesoAbrirCuaderno(file);
-    handleArchivoActual = null; // abierto por el selector clásico: no hay handle que sobrescribir.
+    if (file) {
+      handleArchivoActual = null; // abierto por el selector clásico: no hay handle que sobrescribir.
+      ProcesoAbrirCuaderno(file);
+    }
     inputAbrirCuaderno.value = '';
   });
 
@@ -2509,6 +2524,7 @@ class SelectionManagerCP {
           // Viene de la nube (Portafolio Pizarrón JoB), no hay archivo local
           // que sobrescribir: "Guardar" se comportará como "Guardar como".
           handleArchivoActual = null;
+          nombreArchivoActual = jobName || 'cuaderno.job';
         }
       })
       .catch((err) => {
@@ -3013,6 +3029,77 @@ class SelectionManagerCP {
     const indicador = document.getElementById('indicadorZoom');
     if (indicador) indicador.textContent = porcentaje + '%';
   }
+
+  // ------------------------------------------------------------------
+  // MENÚ SUPERIOR FLOTANTE: se arrastra desde el agarre (⋮⋮) y recuerda su lugar.
+  // Se mueve dentro del propio pizarrón (mismo sistema de coordenadas), por eso
+  // la distancia arrastrada se divide por la escala con la que se ajusta la pantalla.
+  // Doble clic sobre el agarre: vuelve a la esquina superior izquierda.
+  // ------------------------------------------------------------------
+  (function ProcesoBarraFlotante() {
+    const barra = document.getElementById('barraSuperior');
+    const agarre = document.getElementById('agarreBarraSuperior');
+    const marco = document.querySelector('.pizarra-wrapper');
+    const CLAVE_POS = 'pizarron_jb_pos_barra';
+    let arrastre = null;
+
+    function limitar(left, top) {
+      const maxL = Math.max(0, marco.clientWidth - barra.offsetWidth);
+      const maxT = Math.max(0, marco.clientHeight - barra.offsetHeight);
+      return { left: Math.min(Math.max(0, left), maxL), top: Math.min(Math.max(0, top), maxT) };
+    }
+    function colocar(left, top) {
+      const p = limitar(left, top);
+      barra.style.left = p.left + 'px';
+      barra.style.top = p.top + 'px';
+      return p;
+    }
+    function guardarPos(p) { try { localStorage.setItem(CLAVE_POS, JSON.stringify(p)); } catch (e) {} }
+    function restablecerPos() {
+      barra.style.left = '';
+      barra.style.top = '';
+      try { localStorage.removeItem(CLAVE_POS); } catch (e) {}
+    }
+
+    agarre.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      const escala = marco.getBoundingClientRect().width / marco.offsetWidth || 1;
+      arrastre = { id: e.pointerId, escala, x0: e.clientX, y0: e.clientY, left0: barra.offsetLeft, top0: barra.offsetTop };
+      try { agarre.setPointerCapture(e.pointerId); } catch (err) {}
+      barra.classList.add('arrastrando');
+    });
+    agarre.addEventListener('pointermove', (e) => {
+      if (!arrastre || e.pointerId !== arrastre.id) return;
+      colocar(arrastre.left0 + (e.clientX - arrastre.x0) / arrastre.escala,
+              arrastre.top0 + (e.clientY - arrastre.y0) / arrastre.escala);
+    });
+    function terminarArrastre(e) {
+      if (!arrastre || e.pointerId !== arrastre.id) return;
+      arrastre = null;
+      barra.classList.remove('arrastrando');
+      guardarPos({ left: barra.offsetLeft, top: barra.offsetTop });
+    }
+    agarre.addEventListener('pointerup', terminarArrastre);
+    agarre.addEventListener('pointercancel', terminarArrastre);
+    agarre.addEventListener('dblclick', restablecerPos);
+
+    // Si el menú se expande y se saldría del pizarrón, se reacomoda.
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => {
+        if (arrastre || !barra.style.left) return;
+        colocar(barra.offsetLeft, barra.offsetTop);
+      }).observe(barra);
+    }
+
+    // Posición recordada de la sesión anterior
+    try {
+      const guardada = JSON.parse(localStorage.getItem(CLAVE_POS) || 'null');
+      if (guardada && Number.isFinite(guardada.left) && Number.isFinite(guardada.top)) {
+        colocar(guardada.left, guardada.top);
+      }
+    } catch (e) {}
+  })();
 
   // ===== Inicialización =====
   Pizarra.setHerramienta('neutro', 'principal');
